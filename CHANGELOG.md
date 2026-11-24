@@ -2,6 +2,12 @@
 
 All notable changes to `qalainau/filament-warp-matrix` are documented here.
 
+## [1.0.1] - 2026-11-24
+
+### Fixed
+
+- Pasting into checkbox cells reads yes / no in all 10 interface languages and the TRUE / FALSE that a localized Excel copies (`WAHR` / `FALSCH`, `VRAI` / `FAUX`, `VERDADERO` / `FALSO`, …), in any letter case and Unicode form. Before, only English words and marks were read, and the other cells were skipped. Words that were read before are read the same way.
+
 ## [1.0.0] - 2026-11-20
 
 ### Added
