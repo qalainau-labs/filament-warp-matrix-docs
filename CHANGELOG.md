@@ -2,6 +2,14 @@
 
 All notable changes to `qalainau/filament-warp-matrix` are documented here.
 
+## [1.0.2] - 2026-11-28
+
+### Fixed
+
+- Pasting into checkbox cells reads full-width values typed with a Japanese input method (`ＹＥＳ`, `ＴＲＵＥ`, `ＦＡＬＳＥ`, `１`, `０`, `Ｘ`). Before, they were skipped as not a checkbox value. Every value that was read before gives the same result, and select cells still match keys and labels exactly as before.
+- The two darkest steps of `heatmap()` are readable in every panel color: their white text sat on a mix of the color's 500 shade and the cell background, which was too light (a contrast of 2.2:1, and 2.0:1 with an Amber panel). They now use the color's 700 and 800 shades, which keep white text above 4.5:1 for every Filament color, in light and dark mode. The three lighter steps are unchanged.
+- Text drawn in the panel's primary color (the crossed row and column headers, the copy and header buttons on hover, and the check marks of read-only checkbox tables) uses the 700 shade instead of 600, so it stays readable with Amber, Yellow, Green or Lime panels. Outlines and borders keep the 600 shade.
+
 ## [1.0.1] - 2026-11-24
 
 ### Fixed
