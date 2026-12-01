@@ -2,6 +2,14 @@
 
 All notable changes to `qalainau/filament-warp-matrix` are documented here.
 
+## [Unreleased]
+
+## [1.1.0] - 2026-12-01
+
+### Added
+
+- CSP nonce support: when the app gives responses a nonce with `Vite::useCspNonce()` (a Content Security Policy without `'unsafe-inline'`), the plugin adds it to the small inline script it adds to panel pages (early Alpine components). Without a nonce the HTML is unchanged.
+
 ## [1.0.2] - 2026-11-28
 
 ### Fixed
