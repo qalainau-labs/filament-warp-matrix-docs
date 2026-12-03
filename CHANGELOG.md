@@ -4,6 +4,12 @@ All notable changes to `qalainau/filament-warp-matrix` are documented here.
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-03
+
+### Added
+
+- When Warp Audit is installed, saving the matrix is recorded as one named operation (`warp-matrix.save`) instead of many separate changes.
+
 ## [1.1.0] - 2026-12-01
 
 ### Added
