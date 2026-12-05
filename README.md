@@ -53,6 +53,7 @@ With `Matrix` the axes come first and are fixed — from an array, or from your 
 | --- | --- |
 | A grid of numbers, text, checkboxes or choices in a form | `Matrix` |
 | The same grid, read-only, with colors or a heat map | [`MatrixEntry`](#showing-a-matrix-matrixentry) |
+| Colors in the grid while people type | [`cellColor()` / `heatmap()`](#colors-while-people-type-cellcolor-and-heatmap) |
 | To save one database row per cell (`size_id`, `color_id`, `quantity`) | [`->relationship()`](#one-row-per-cell-relationship) |
 | To save to a table from a settings page that has no record | [`MatrixStore`](#a-page-without-a-record-matrixstore) |
 
@@ -221,6 +222,46 @@ When the axes change, the table is drawn again — no old values, errors or tota
 
 Both take a closure as well. Without `emptyStateText()`, an empty axis shows a translated "There are no rows to show yet." or "There are no columns to show yet.".
 
+### A third axis: `layers()`
+
+Stock is often store × size × color, and prices customer rank × quantity × currency — three axes, not two. Add `layers()` for the third one: a row of tabs appears above the table (one tab per store), and each tab has its own table with its own values, totals, colors and change marks. People switch stores without leaving the form, and one Save stores every store.
+
+```php
+// A JSON column cast to array on the model:
+Matrix::make('stock')
+    ->layers(Store::class, label: 'name')
+    ->layerLabel('Store')
+    ->rows(Size::class, label: 'name')
+    ->columns(Color::class, label: 'name')
+    ->numeric();
+
+// One database row per cell:
+Matrix::make('stock')
+    ->layers(Store::class, label: 'name')
+    ->rows(Size::class, label: 'name')
+    ->columns(Color::class, label: 'name')
+    ->numeric()
+    ->relationship('stocks', row: 'size_id', column: 'color_id', value: 'quantity', layer: 'store_id');
+
+$store = MatrixStore::make(Stock::class, row: 'size_id', column: 'color_id', value: 'quantity', layer: 'store_id');
+$state = $store->load();
+$store->save($state, rows: $sizeIds, columns: $colorIds, layers: $storeIds);
+
+MatrixEntry::make('stock')
+    ->layers(Store::class, label: 'name')
+    ->rows(Size::class, label: 'name')
+    ->columns(Color::class, label: 'name')
+    ->relationship('stocks', row: 'size_id', column: 'color_id', value: 'quantity', layer: 'store_id');
+```
+
+`layers()` accepts the same sources as `rows()` (arrays, collections, model class names, queries, relations and closures), with `label` and `key`; it does not use groups or descriptions. Model axes are scoped to the current tenant in the same way as rows and columns. `layerLabel()` is optional.
+
+The state is `[layer key => [row key => [column key => value]]]`, for example `['downtown' => ['s' => ['red' => 12]]]`. Empty cells and empty layers are omitted on save. Stored keys outside the current axes stay in JSON unless you call `pruneUnknownKeys()`; unknown keys submitted by the browser are ignored. Relationship saves only touch the supplied layer, row and column axes, in one transaction and one Warp Audit operation. A store's `skip` callback receives `(string $row, string $column, ?string $layer)`.
+
+Cell configuration closures can request the current key by naming a parameter `$layer`, including `hiddenCells()`, `disabledCells()`, `cellRules()`, `cellColor()` and the closures in `rowTotalMust()` / `columnTotalMust()`. `mutateCellDataUsing()` and `modifyQueryUsing()` do not receive this injection. Validation messages start with the layer's label (for example `Downtown: …`), with the five-message limit shared across all layers. The first tab with a validation problem opens automatically.
+
+Adding layers changes existing two-level state to three levels. Migrate existing JSON before enabling it: choose one layer and wrap the old state, for example `$product->stock = ['downtown' => $product->stock]; $product->save();`. Without `layers()`, the state, options, table, saving and validation keep their existing two-axis behavior.
+
 ## Cells
 
 One kind of cell per matrix. `numeric()` is the default.
@@ -317,6 +358,45 @@ Turn any of them off:
 ->pasteable(false)
 ->copyable(false)
 ->fillable(false)
+```
+
+### Unsaved changes: `changeMarks()`
+
+In a large table it is easy to lose track of which cells you have touched. `changeMarks()` marks them until the form is saved:
+
+```php
+Matrix::make('stock')
+    ->rows(Size::class, label: 'name')
+    ->columns(Color::class, label: 'name')
+    ->numeric()
+    ->changeMarks();
+```
+
+- A cell whose value differs from the value it had when the form was opened gets a small triangle in its top-left corner (warning color) — the same mark as Warp Repeater's `warpChangeMarks()`.
+- Above the table, *"12 cells changed"*. Click it to move to the changed cells one after another.
+- Changing a value back removes its mark. Values are compared as they will be saved, so `23` and `"23"` or an empty cell and `null` are the same.
+- The marks stay when saving fails with validation errors (the red borders and the marks show together).
+- When the form is saved, the saved values become the new reference and the marks go away. Values you type while the save request is on its way keep their marks.
+
+What counts as a save:
+
+- On the create and edit pages of a Filament resource: only when the record was actually saved (Filament's `RecordSaved` event). A validation error or `$this->halt()` in `beforeSave()` keeps the marks.
+- On a page without a record that saves with `saveToStore()`: every call to `saveToStore()`.
+- Your own Livewire methods: list them in `resetOn` — a call that ends without validation errors counts.
+
+```php
+->changeMarks(resetOn: ['save', 'saveDraft'])
+```
+
+If you save another way, for example in a Filament action's closure, tell the field afterwards:
+
+```php
+use Qalainau\FilamentWarpMatrix\Forms\Matrix;
+
+Action::make('publish')->action(function (): void {
+    // ...save...
+    Matrix::markSaved($this);
+});
 ```
 
 ## Where the values are saved
@@ -491,6 +571,74 @@ Add your own rule for every value with `cellRules()`:
 
 **How errors show.** The cells that are wrong get a red border, and the message under the field names the cell: *"M × Red: enter 0 or more."* At most five messages are listed, then *"…and 3 more cells with problems."* When people fix the values and save again, the red borders are gone.
 
+### Rules for row and column totals
+
+Some tables only make sense when a whole row or column adds up: a budget split where every row must come to 100 %, or stock handed out to shops where a column may not go over what is in the warehouse. `cellRules()` looks at one cell at a time, so it cannot check that. Use `rowTotalMust()` and `columnTotalMust()`:
+
+```php
+Matrix::make('budget_split')
+    ->rows(['marketing' => 'Marketing', 'sales' => 'Sales', 'support' => 'Support'])
+    ->columns(['online' => 'Online', 'events' => 'Events', 'print' => 'Print'])
+    ->numeric(decimals: 1)
+    ->suffix('%')
+    ->rowTotalMust(equals: 100);
+
+// a different limit for each column: what the warehouse has of that color
+Matrix::make('allocation')
+    ->numeric()
+    ->columnTotalMust(atMost: fn (string $column): ?int => $warehouse[$column] ?? null);
+
+// between 1 and 10 per row
+->rowTotalMust(atLeast: 1, atMost: 10)
+```
+
+| Argument | Meaning |
+| --- | --- |
+| `equals` | The total must be exactly this. Use it alone. |
+| `atLeast` | The total must be this or more. |
+| `atMost` | The total must be this or less. `atLeast` and `atMost` can be used together. |
+
+Each argument is a number or a closure. The closure receives `$row` (or `$column`) and Filament's usual utilities such as `$get` and `$record`, so the limit can come from another field. Return `null` to leave that row or column without a rule.
+
+**What people see.** The total cell of a row or column that is off turns red as they type, and a list under the table says what to do: *"Total of “Marketing”: make it 100% (now 92%)."* Saving checks the same rules on the server and stops before anything is written. These messages come before the messages about single cells.
+
+Notes:
+
+- Only `numeric()` and `checkbox()` matrices can have total rules. A checkbox total is the number of checked cells. `text()` and `select()` throw an exception.
+- A row or column with no values at all is not checked, so a new, empty table is not covered in red. Use `required()` if every cell has to be filled.
+- Combinations that don't exist (`hiddenCells()`) are not counted. Cells that can't be typed in (`disabledCells()`) count with their saved value.
+- Decimals are compared without floating-point drift: `33.3 + 33.3 + 33.4` is exactly `100`.
+- A rule turns on the totals of its axis (the column of row totals for `rowTotalMust()`). Call `->totals(rows: false)` after it to hide them; the rule still works and the list under the table still shows.
+- Rules always check the sum. With `totalsUsing('average')` the total cells show averages, so they are not colored; the list under the table still shows.
+
+## Colors while people type: `cellColor()` and `heatmap()`
+
+In a stock or price table, people want to see at a glance where something is off — low stock in red, the expensive prices darker. The read-only [`MatrixEntry`](#showing-a-matrix-matrixentry) has had colors for a while; the input field has the same two methods:
+
+```php
+// your own rule: red where fewer than 5 are left
+Matrix::make('stock')
+    ->numeric()
+    ->cellColor(fn (?int $value): ?string => $value !== null && $value < 5 ? 'danger' : null);
+
+// shades by size: the larger the number, the darker (5 steps)
+Matrix::make('prices')->numeric(decimals: 2)->heatmap();          // primary
+Matrix::make('prices')->numeric(decimals: 2)->heatmap('success');
+```
+
+| Method | Arguments | When the color changes |
+| --- | --- | --- |
+| `cellColor(?Closure $callback)` | The closure receives `$value`, `$row` and `$column` by name, and Filament's utilities such as `$get` and `$record`. Return `'danger'`, `'warning'`, `'success'`, `'info'`, `'primary'`, `'gray'` or `null`. | After the server answers. |
+| `heatmap(?string $color = 'primary')` | A Filament color name. | Right away, as people type. |
+
+Notes:
+
+- **`cellColor()` sends the values to the server.** The closure runs on the server, so the field sends what people typed 0.4 seconds after they stop typing, the same as `live(debounce: 400)`, and your `afterStateUpdated()` runs too. A field that is already `live()` keeps its own timing. If you want colors without these requests, use `heatmap()`, or show the values with `MatrixEntry`.
+- Because the closure can read other fields with `$get`, a rule like "red below this product's reorder point" works.
+- `heatmap()` only colors numbers. Equal values get the middle step. Empty cells, text that is not a number, combinations that don't exist and cells that can't be typed in have no color.
+- `cellColor()` and `heatmap()` can't be used together (an exception says so).
+- A red border for a wrong value and the change mark of `changeMarks()` stay visible on top of the color.
+
 ## Showing a matrix: `MatrixEntry`
 
 The same table, read only, for infolists and view pages:
@@ -513,7 +661,7 @@ MatrixEntry::make('stocks')
     })
 ```
 
-It has the same `rows()`, `columns()`, `rowHeaderLabel()`, the cell types, `prefix()`, `suffix()`, `totals()`, `totalsUsing()`, `totalLabel()`, `hiddenCells()`, `relationship()`, `emptyStateText()` and `maxHeight()` as the field. Totals are calculated on the server. And three of its own:
+It has the same `layers()`, `layerLabel()`, `rows()`, `columns()`, `rowHeaderLabel()`, the cell types, `prefix()`, `suffix()`, `totals()`, `totalsUsing()`, `totalLabel()`, `hiddenCells()`, `relationship()`, `emptyStateText()` and `maxHeight()` as the field. Totals are calculated on the server. And three of its own:
 
 - `cellColor(Closure)` — `fn (mixed $value, string $row, string $column): ?string`. Return `'danger'`, `'warning'`, `'success'`, `'info'`, `'primary'` or `'gray'` to tint the cell; return `null` for no tint.
 - `heatmap(string $color = 'primary')` — shades numeric cells by size, in five steps from the smallest to the largest value. It can't be used together with `cellColor()` (an exception).
@@ -599,6 +747,20 @@ $response->headers->set(
 ```
 
 Keep `'unsafe-eval'`: the Alpine.js bundled with Livewire evaluates `x-data` and `x-on` expressions with `new Function`.
+
+## Troubleshooting
+
+### `php artisan warp:doctor`
+
+If something does not work after installing or updating, run:
+
+```bash
+php artisan warp:doctor
+```
+
+It checks every Warp plugin in your app at once and changes nothing: the installed versions and whether Filament and Livewire meet each plugin's minimum, whether `php artisan filament:assets` was run after the last update, whether all Warp migrations have run, saved rows that a tenant panel cannot see, and the queue (the `sync` driver, failed Warp jobs). It exits with code 1 when it finds an error, so you can also run it after a deploy. Add `--json` for a machine-readable report. `php artisan about` also shows a short "Warp" section (versions and assets).
+
+When you contact support, please paste the output.
 
 ## Support
 

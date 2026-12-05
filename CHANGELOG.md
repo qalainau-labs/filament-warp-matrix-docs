@@ -4,6 +4,18 @@ All notable changes to `qalainau/filament-warp-matrix` are documented here.
 
 ## [Unreleased]
 
+## [1.3.0] - 2026-12-05
+
+### Added
+
+- `layers()`: a third axis (store × size × color). Tabs above the table switch between the layers, each with its own values, totals, colors and change marks; one save stores them all. The value becomes `[layer => [row => [column => value]]]`; `relationship()` and `MatrixStore` take a `layer:` column. Validation messages start with the layer's name. Without `layers()` nothing changes.
+- `rowTotalMust()` and `columnTotalMust()`: require each row or column total to equal a number, or stay at least / at most a number (a number per row or column with a closure). The total cell turns red and a message under the table says what to change while people type; saving checks the same rules on the server. Empty rows and columns are not checked.
+- `changeMarks()`: cells changed since the form was opened get a small triangle, and "12 cells changed" above the table jumps from one to the next. The marks go away when the form is saved (resource pages, `saveToStore()`, your own `resetOn` methods, or `Matrix::markSaved()`), and stay when saving fails.
+- `cellColor()` and `heatmap()` on the input `Matrix`, the same as on `MatrixEntry`: `heatmap()` shades the cells as people type; with `cellColor()` the field sends its values 0.4 seconds after typing stops so the server can work out the colors.
+- Grouped writes expose a hidden `warp_change` Laravel Context with a source and shared operation UUID for other audit packages (owen-it, spatie), without adding a dependency or changing default output.
+- `php artisan warp:doctor` checks the installed Warp plugins in one go without changing anything: versions, the Filament and Livewire minimums, assets that were not published with `php artisan filament:assets`, migrations that have not run, saved rows without a tenant, and the queue. `php artisan about` shows a short "Warp" section. With several Warp plugins installed there is still one command and one section.
+- Focus rings and selected states stay visible with Windows high contrast (forced colors) and the increase contrast setting: they are drawn with lines instead of colors and shadows only. Nothing changes for other users.
+
 ## [1.2.0] - 2026-12-03
 
 ### Added
