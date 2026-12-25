@@ -2,7 +2,12 @@
 
 All notable changes to `qalainau/filament-warp-matrix` are documented here.
 
-## [Unreleased]
+## [1.4.1] - 2026-12-25
+
+### Fixed
+
+- Saving a matrix that was opened earlier (`relationship()` or `store()`) no longer puts back cells a colleague changed: only the cells you changed are written.
+- If someone else changed one of your cells to another value, the save is refused with a message naming the cells, nothing is written, and what you typed stays on screen. `MatrixStore::save()` after `load()` on the same instance does the same; to compare across requests, pass the loaded array to the new `usingBase()`.
 
 ## [1.4.0] - 2026-12-07
 

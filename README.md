@@ -399,6 +399,12 @@ Action::make('publish')->action(function (): void {
 });
 ```
 
+## When two people edit the same table
+
+With `relationship()` or `store()`, the matrix remembers what it read when the page was opened and writes only the cells you changed, so a colleague's cells are not put back. If they changed one of your cells to another value, nothing is saved and a message under the field names the cells; what you typed stays on screen. Reload the page to see their values. This works with or without a `statePath()`. A JSON column is saved as a whole, like any Filament field.
+
+With your own `MatrixStore`, `save()` compares with the last `load()` of the same instance. When you load in one request and save in another, keep the array `load()` returned where the browser cannot change it (a `#[Locked]` property) and pass it back: `$store->usingBase($loaded)->save(...)`. Without either, `save()` writes the state as it is.
+
 ## Where the values are saved
 
 ### A JSON column
