@@ -2,6 +2,16 @@
 
 All notable changes to `qalainau/filament-warp-matrix` are documented here.
 
+## [Unreleased]
+
+## [1.4.2] - 2026-12-26
+
+Run `php artisan filament:assets` after this update.
+
+### Security
+
+- Text that a spreadsheet would run as a formula is now copied from the matrix as text, with a `'` in front. Numbers, amounts and units are copied as before, and when you copy a single cell only text that starts with `=` or `@` is changed, and pasting back into Warp gives the original text.
+
 ## [1.4.1] - 2026-12-25
 
 ### Fixed
