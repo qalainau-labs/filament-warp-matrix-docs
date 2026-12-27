@@ -4,6 +4,14 @@ All notable changes to `qalainau/filament-warp-matrix` are documented here.
 
 ## [Unreleased]
 
+## [1.4.3] - 2026-12-27
+
+Run `php artisan filament:assets` after this update.
+
+### Fixed
+
+- What you type in a cell while another field is changing the table now stays on screen, and so does the cursor. Before, on a slow server the cell went back to its old value, but the value you had typed was saved.
+
 ## [1.4.2] - 2026-12-26
 
 Run `php artisan filament:assets` after this update.
